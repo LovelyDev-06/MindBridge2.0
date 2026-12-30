@@ -24,6 +24,8 @@ function PatientHistory({ darkMode }) {
 
   const [suggestions, setSuggestions] = useState([]);
 
+  const [sharedKb, setSharedKb] = useState({ profile: null, documents: [] });
+
   const [showAllChats, setShowAllChats] = useState(false);
 
   const [showAllMoods, setShowAllMoods] = useState(false);
@@ -53,6 +55,8 @@ function PatientHistory({ darkMode }) {
     fetchHistory();
 
     fetchSuggestions();
+
+    fetchSharedKb();
   }, [patientId]);
 
   const fetchHistory = async () => {
@@ -70,6 +74,16 @@ function PatientHistory({ darkMode }) {
       console.log(error);
     }
   };
+  const fetchSharedKb = async () => {
+    try {
+      const response = await API.get(`/kb/${patientId}/shared`);
+      setSharedKb(response.data || { profile: null, documents: [] });
+    } catch (error) {
+      console.log(error);
+      setSharedKb({ profile: null, documents: [] });
+    }
+  };
+
   const fetchSuggestions = async () => {
     try {
       const response = await API.get(`/suggestions/${patientId}`);
@@ -262,6 +276,30 @@ function PatientHistory({ darkMode }) {
           `}
         >
           {t("history.doctorSuggestions")}
+        </button>
+
+        <button
+          onClick={() => setActiveTab("shared_kb")}
+          className={`
+            shrink-0
+            snap-start
+            whitespace-nowrap
+            px-6
+            py-3
+            rounded-full
+            font-semibold
+            transition-all
+            duration-300
+            ${
+              activeTab === "shared_kb"
+                ? "bg-[#2D6658] text-white shadow-lg"
+                : darkMode
+                  ? "bg-[#1f2937] text-gray-300 hover:bg-[#2B3A4A]"
+                  : "bg-white text-gray-700 hover:bg-[#DCEFE9]"
+            }
+          `}
+        >
+          Shared Notes
         </button>
       </div>
 
@@ -543,6 +581,62 @@ function PatientHistory({ darkMode }) {
             </div>
           </div>
         </>
+      )}
+      {activeTab === "shared_kb" && (
+        <div className="mt-6 flex flex-col gap-6">
+          <div className={`rounded-2xl p-5 ${darkMode ? "bg-[#1f2937]" : "bg-white"}`}>
+            <h2 className="text-2xl font-semibold mb-3">Shared Onboarding Profile</h2>
+            {!sharedKb.profile ? (
+              <p className="text-sm text-gray-500">
+                Patient has not shared their onboarding profile.
+              </p>
+            ) : (
+              <div className="flex flex-col gap-2 text-sm">
+                {sharedKb.profile.age != null && <p><strong>Age:</strong> {sharedKb.profile.age}</p>}
+                {sharedKb.profile.profession && <p><strong>Profession:</strong> {sharedKb.profile.profession}</p>}
+                {sharedKb.profile.interests && <p><strong>Interests:</strong> {sharedKb.profile.interests}</p>}
+                {sharedKb.profile.relationship_status && (
+                  <p><strong>Relationship Status:</strong> {sharedKb.profile.relationship_status}</p>
+                )}
+                {sharedKb.profile.preferences && (
+                  <p><strong>Preferences:</strong> {sharedKb.profile.preferences}</p>
+                )}
+                {sharedKb.profile.preferred_tone && (
+                  <p><strong>Preferred Tone:</strong> {sharedKb.profile.preferred_tone}</p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className={`rounded-2xl p-5 ${darkMode ? "bg-[#1f2937]" : "bg-white"}`}>
+            <h2 className="text-2xl font-semibold mb-3">Shared Personal Documents</h2>
+            {sharedKb.documents.length === 0 ? (
+              <p className="text-sm text-gray-500">
+                No documents explicitly shared by this patient.
+              </p>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {sharedKb.documents.map((doc) => (
+                  <div
+                    key={doc.id}
+                    className={`rounded-xl p-4 border ${
+                      darkMode ? "border-gray-700" : "border-gray-200"
+                    }`}
+                  >
+                    <p className="font-semibold">{doc.title}</p>
+                    <p className="text-sm text-gray-500">
+                      {doc.source_type === "journal"
+                        ? "Journal"
+                        : doc.source_type === "onboarding"
+                          ? "Profile"
+                          : "Uploaded file"}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

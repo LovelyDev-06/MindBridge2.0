@@ -34,6 +34,18 @@ retrieval:
   rrf_k: 60
   final_top_k: 5
   kg_expansion_limit: 10
+  pkb_min_relevance: 0.25
+  pkb_vector_min_score: 0.25
+  pkb_max_facts: 3
+
+# Long-term memory configuration
+memory:
+  min_relevance: 0.25
+  max_items: 3
+  recency_half_life_days: 30.0
+  weight_relevance: 0.55
+  weight_recency: 0.25
+  weight_importance: 0.20
 
 #Reranking
 reranker:

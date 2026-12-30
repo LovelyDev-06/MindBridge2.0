@@ -11,7 +11,10 @@ export default {
   settings: "సెట్టింగ్స్",
   patients: "రోగులు",
   latest: "తాజా సూచన",
-  doctorSuggestions: "డాక్టర్ సూచనలు"
+  doctorSuggestions: "డాక్టర్ సూచనలు",
+  personalKB: "నా నోట్స్",
+  memory: "నా జ్ఞాపకాలు",
+  onboarding: "నా ప్రొఫైల్"
 },
 
 helpline: {
@@ -142,7 +145,15 @@ keepGoing:
   doctorWelcomeSubtitle: "ఈ రోజు నేను మీకు ఎలా సహాయం చేయగలను? ",
   suggestion1: "నేను ఆందోళనగా ఉన్నాను",
   suggestion2: "నా భావాలను అర్థం చేసుకోవడంలో సహాయం చేయండి",
-  suggestion3: "నాకు శ్వాస వ్యాయామంలో మార్గనిర్దేశం చేయండి"
+  suggestion3: "నాకు శ్వాస వ్యాయామంలో మార్గనిర్దేశం చేయండి",
+helpful: "ఉపయోగకరం",
+notHelpful: "ఉపయోగకరం కాదు",
+feedbackSaved: "మీ అభిప్రాయానికి ధన్యవాదాలు",
+reasonTooLong: "చాలా పొడవుగా ఉంది",
+reasonTooBrief: "చాలా చిన్నగా ఉంది",
+reasonTooManyQuestions: "చాలా ప్రశ్నలు",
+reasonWrongTone: "శైలి సరిగ్గా లేదు",
+reasonNotRelevant: "సంబంధితం కాదు"
 
 
 },

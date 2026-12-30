@@ -49,6 +49,20 @@ class GraphManager:
 
     #####################################################
 
+    def delete_patient_graph(self, patient_id: str) -> None:
+        graph = self.get_patient_graph(patient_id)
+        graph.delete_graph()
+        self.patient_graphs.pop(patient_id, None)
+
+    #####################################################
+
+    def delete_clinician_graph(self, clinician_id: str) -> None:
+        graph = self.get_clinician_graph(clinician_id)
+        graph.delete_graph()
+        self.clinician_graphs.pop(clinician_id, None)
+
+    #####################################################
+
     def get_graphs(
         self,
         role: str,
@@ -71,4 +85,4 @@ class GraphManager:
 
         else:
 
-            raise ValueError(role)
+            raise ValueError(f"Unknown role: {role}")

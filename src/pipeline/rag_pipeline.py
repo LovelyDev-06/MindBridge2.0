@@ -16,6 +16,10 @@ from src.query_processing.processor import QueryProcessor
 from src.graph.graph_manager import GraphManager
 from src.graph.graph_builder import GraphBuilder
 from src.graph.graph_retriever import GraphRetriever
+from src.dialogue.dialogue_manager import (
+    DialogueContext,
+    enforce_non_human_boundaries,
+)
 
 
 
@@ -88,6 +92,33 @@ class RAGPipeline:
         )
         self.reranker = get_reranker(reranker)
         logger.info(f"Using reranker: {self.reranker.__class__.__name__}")
+        self._pkb_service = None
+        self._memory_manager = None
+
+    def get_memory_manager(self):
+        if self._memory_manager is None:
+            from src.memory.memory_manager import MemoryManager
+
+            self._memory_manager = MemoryManager(
+                vector_store_manager=self.vector_store_manager,
+                sbert_embedder=self.sbert_embedder,
+                medcpt_embedder=self.medcpt_embedder,
+            )
+        return self._memory_manager
+
+    def get_pkb_service(self):
+        if self._pkb_service is None:
+            from src.ingestion.pkb_service import PKBService
+
+            self._pkb_service = PKBService(
+                vector_store_manager=self.vector_store_manager,
+                graph_manager=self.graph_manager,
+                chunker=self.chunker,
+                sbert_embedder=self.sbert_embedder,
+                medcpt_embedder=self.medcpt_embedder,
+                patient_retriever=self.patient_retriever,
+            )
+        return self._pkb_service
 
     def initialize(self):
         """
@@ -202,7 +233,7 @@ class RAGPipeline:
         logger.info(f"Index building complete in {time.perf_counter() - start_time:.2f}s")
 
     def ingest_user_data(self, user_id: str):
-        logger.info(f"Ingesting data for user: {user_id}")
+        logger.info("Ingesting user content directory")
         ingestion = UserContentIngestion()
         docs = ingestion.ingest_user_data(user_id)
 
@@ -227,7 +258,7 @@ class RAGPipeline:
             self.patient_retriever._bm25_built = False
 
     def ingest_clinician_data(self, clinician_id: str):
-        logger.info(f"Ingesting data for clinician: {clinician_id}")
+        logger.info("Ingesting clinician content directory")
         ingestion = UserContentIngestion()
         docs = ingestion.ingest_clinician_data(clinician_id)
 
@@ -252,12 +283,20 @@ class RAGPipeline:
             )
             store.add_chunks(child_chunks, embeddings)
 
-    def query(self, query: str, role: str, user_id: str, top_k: int = None) -> PipelineResult:
+    def query(
+        self,
+        query: str,
+        role: str,
+        user_id: str,
+        top_k: int = None,
+        memory_results: Optional[List[RetrievalResult]] = None,
+        dialogue_context: Optional[DialogueContext] = None,
+    ) -> PipelineResult:
         start_time = time.perf_counter()
         top_k = top_k or config.get("retrieval.final_top_k", 5)
 
         logger.info(
-            f"Processing query: role={role}, user_id={user_id}, query={query[:50]}..."
+            f"Processing query: role={role}, query_len={len(query)}"
         )
 
         #
@@ -282,6 +321,7 @@ class RAGPipeline:
             expanded_entities = self.graph_retriever.expand_query(
                 processed_query.english_query,
                 graphs,
+                request_user_id=user_id,
             )
 
         else:
@@ -307,32 +347,84 @@ class RAGPipeline:
         #     f"Retrieved using graph = {self.use_graph}" 
         # )
 
+        private_graph = None
         if role == "patient":
+            private_graph = self.graph_manager.get_patient_graph(user_id)
             retrieved = self.patient_retriever.retrieve(
                 expanded_query,
                 user_id,
                 top_k * 2,
-            )   
+                graph_store=private_graph,
+            )
         elif role == "clinician":
+            private_graph = self.graph_manager.get_clinician_graph(user_id)
             retrieved = self.clinician_retriever.retrieve(
                 expanded_query,
                 user_id,
                 top_k * 2,
+                graph_store=private_graph,
             )
 
         else:
             raise ValueError(f"Unknown role: {role}")
 
-        reranked = self.reranker.rerank(
+        # Keep query-relevant structured PKB facts separate from vector reranking
+        # (their placeholder embedding is 1-dim, so LightweightReranker would drop them).
+        pkb_fact_items = [r for r in retrieved if r.source == "pkb_fact"]
+        vector_items = [r for r in retrieved if r.source != "pkb_fact"]
+
+        reranked_vectors = self.reranker.rerank(
             expanded_query,
-            retrieved,
+            vector_items,
             top_k,
         )
+        reranked = reranked_vectors + pkb_fact_items + (memory_results or [])
+
+        # Structured, text-free retrieval audit log (IDs, scopes, opaque sources, scores only).
+        audit_items = []
+        domain_count = 0
+        personal_count = 0
+        for item in reranked:
+            meta = item.chunk.metadata or {}
+            scope = meta.get("context_scope", "domain")
+            if scope == "personal":
+                personal_count += 1
+                raw_source = "pkb_fact" if item.source == "pkb_fact" else str(meta.get("source_type", "private_doc"))
+            else:
+                domain_count += 1
+                src_val = str(meta.get("source", "curated_kb"))
+                raw_source = src_val.replace("\\", "/").split("/")[-1]
+            audit_items.append(
+                {
+                    "scope": scope,
+                    "id": meta.get("fact_id") or item.chunk.chunk_id,
+                    "source": raw_source,
+                    "retriever": item.source,
+                    "score": round(float(item.score), 4),
+                }
+            )
+        logger.info(
+            f"Retrieved items (role={role}, domain_count={domain_count}, "
+            f"personal_count={personal_count}, items={audit_items})"
+        )
+
+        if dialogue_context is not None:
+            logger.info(
+                f"Dialogue state (role={role}, intent={dialogue_context.intent}, "
+                f"tone={dialogue_context.tone}, ask_followup={dialogue_context.ask_followup})"
+            )
 
         response = self.generator.generate_with_context(
             processed_query.english_query,
             reranked,
             role,
+            dialogue_context=dialogue_context,
+        )
+
+        response = enforce_non_human_boundaries(
+            response,
+            role=role,
+            crisis_detected=bool(dialogue_context and dialogue_context.crisis_detected),
         )
 
         #

@@ -1,7 +1,11 @@
 import json
-from fastapi import APIRouter, HTTPException
+import uuid
+from datetime import datetime, timezone
+from fastapi import APIRouter, Depends, HTTPException
 from pathlib import Path
 from typing import Optional
+from app.models import User
+from app.security import get_current_user
 from src.pipeline.rag_pipeline import RAGPipeline
 
 from .schemas import (
@@ -55,7 +59,10 @@ def health():
     summary="Query the RAG pipeline",
     description="Retrieve relevant context and generate a response using the RAG pipeline."
 )
-def query(request: QueryRequest):
+def query(
+    request: QueryRequest,
+    current_user: User = Depends(get_current_user),
+):
 
     if pipeline is None:
         raise HTTPException(
@@ -63,11 +70,17 @@ def query(request: QueryRequest):
             detail="Pipeline not initialized.",
         )
 
+    if request.user_id != str(current_user.id) or request.role != current_user.role:
+        raise HTTPException(
+            status_code=403,
+            detail="Requested role or user_id does not match authenticated user.",
+        )
+
     try:
         result = pipeline.query(
             query=request.query,
-            role=request.role,
-            user_id=request.user_id,
+            role=current_user.role,
+            user_id=str(current_user.id),
             top_k=request.top_k,
         )
 
@@ -91,23 +104,28 @@ def query(request: QueryRequest):
 
 
 @router.post(
-        "/feedback",
-        summary="Submit user feedback"
+    "/feedback",
+    summary="Submit user feedback"
 )
-def feedback(request: FeedbackRequest):
-
-    #with open("feedback.jsonl", "a") as f:
-
+def feedback(
+    request: FeedbackRequest,
+    current_user: User = Depends(get_current_user),
+):
+    # Store only non-personal aggregate metadata; never write raw query, answer, or user_id to logs.
     feedback_path = Path("logs") / "feedback.jsonl"
     feedback_path.parent.mkdir(parents=True, exist_ok=True)
 
+    record = {
+        "feedback_id": str(uuid.uuid4()),
+        "rating": request.rating,
+        "role": current_user.role,
+        "query_len": len(request.query),
+        "answer_len": len(request.answer),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+
     with feedback_path.open("a", encoding="utf-8") as f:
-        f.write(
-            json.dumps(
-                request.model_dump()
-            )
-            + "\n"
-        )
+        f.write(json.dumps(record) + "\n")
 
     return {
         "status": "success",

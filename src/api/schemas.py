@@ -18,7 +18,7 @@ class QueryResponse(BaseModel):
 
 class HealthResponse(BaseModel):
     status: str
-    indexes_built: bool
+    pipeline_ready: bool
 
 
 class FeedbackRequest(BaseModel):

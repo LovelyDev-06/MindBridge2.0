@@ -6,6 +6,56 @@ from loguru import logger
 from src.utils.config import config
 from src.vectorstore.store import VectorRecord
 from src.retrieval.retriever import RetrievalResult
+from src.dialogue.dialogue_manager import DialogueContext, format_dialogue_guidance
+
+
+def assemble_labeled_context(chunks: List[RetrievalResult], max_domain: int = 5, max_personal: int = 3) -> str:
+    """Format retrieved items into strictly separated domain evidence and personal context blocks."""
+    domain_parts = []
+    personal_parts = []
+
+    for chunk in chunks:
+        meta = chunk.chunk.metadata or {}
+        scope = meta.get("context_scope")
+        if scope is None:
+            data_type = meta.get("data_type", "")
+            scope = (
+                "personal"
+                if data_type in ("user_private", "clinician_private") or meta.get("source") == "pkb_fact"
+                else "domain"
+            )
+
+        if scope == "personal":
+            if len(personal_parts) >= max_personal:
+                continue
+            item_type = meta.get("memory_type") or meta.get("entity_type") or meta.get("source_type") or "note"
+            source = meta.get("source", "pkb")
+            item_id = meta.get("memory_key") or meta.get("fact_id") or chunk.chunk.chunk_id
+            conf = meta.get("confidence")
+            conf_str = f" | confidence: {conf}" if conf is not None else ""
+            inferred_flag = meta.get("is_inferred")
+            label_tag = ""
+            if inferred_flag is True:
+                label_tag = " | Inferred"
+            elif inferred_flag is False:
+                label_tag = " | Fact"
+            personal_parts.append(
+                f"[Personal {len(personal_parts) + 1}{label_tag} | type: {item_type} | source: {source} | id: {item_id}{conf_str}]\n"
+                f"{chunk.chunk.text}"
+            )
+        else:
+            if len(domain_parts) >= max_domain:
+                continue
+            source = meta.get("source", "Unknown")
+            domain_parts.append(
+                f"[Domain {len(domain_parts) + 1} | source: {source} | chunk: {chunk.chunk.chunk_id}]\n"
+                f"{chunk.chunk.text}"
+            )
+
+    domain_block = "\n\n".join(domain_parts) if domain_parts else "No relevant domain evidence found."
+    personal_block = "\n\n".join(personal_parts) if personal_parts else "None relevant to this query."
+
+    return f"[DOMAIN EVIDENCE]\n{domain_block}\n\n[PERSONAL CONTEXT]\n{personal_block}"
 
 
 class BaseGenerator(ABC):
@@ -73,90 +123,74 @@ class LocalLLMGenerator(BaseGenerator):
 
     def generate_with_context(self, query: str, context_chunks: List[RetrievalResult], role: str, **kwargs) -> str:
         context = self._assemble_context(context_chunks)
-        prompt = self._build_prompt(query, context, role)
+        dialogue_context = kwargs.get("dialogue_context")
+        prompt = self._build_prompt(query, context, role, dialogue_context=dialogue_context)
         return self.generate(prompt, **kwargs)
 
     def _assemble_context(self, chunks: List[RetrievalResult]) -> str:
-        if not chunks:
-            return "No relevant context found."
-
-        seen_parents = set()
-        context_parts = []
-
-        for chunk in chunks:
-            parent_id = chunk.chunk.parent_id
-            if parent_id and parent_id not in seen_parents:
-                parent_chunk = self._get_parent_chunk(chunk.chunk, parent_id)
-                if parent_chunk:
-                    context_parts.append(f"[Source: {parent_chunk.metadata.get('source', 'Unknown')}]\n{parent_chunk.text}")
-                    seen_parents.add(parent_id)
-            elif not parent_id:
-                context_parts.append(f"[Source: {chunk.chunk.metadata.get('source', 'Unknown')}]\n{chunk.chunk.text}")
-
-        return "\n\n---\n\n".join(context_parts[:5])
+        return assemble_labeled_context(chunks)
 
     def _get_parent_chunk(self, chunk: VectorRecord, parent_id: str) -> Optional[VectorRecord]:
         if parent_id in chunk.metadata.get("parent_text", ""):
             return chunk
         return None
 
-    def _build_prompt(self, query: str, context: str, role: str) -> str:
+    def _build_prompt(
+        self,
+        query: str,
+        context: str,
+        role: str,
+        dialogue_context: Optional[DialogueContext] = None,
+    ) -> str:
+        guidance = format_dialogue_guidance(dialogue_context)
         if role == "patient":
-            return self._build_patient_prompt(query, context)
+            return self._build_patient_prompt(query, context, guidance)
         elif role == "clinician":
-            return self._build_clinician_prompt(query, context)
+            return self._build_clinician_prompt(query, context, guidance)
         else:
-            return self._build_default_prompt(query, context)
+            return self._build_default_prompt(query, context, guidance)
 
-    def _build_patient_prompt(self, query: str, context: str) -> str:
-
+    def _build_patient_prompt(self, query: str, context: str, guidance: str = "") -> str:
+        guidance_block = f"\n{guidance}\n" if guidance else ""
         return f"""
-You are a retrieval-augmented assistant.
+You are a retrieval-augmented AI mental health support assistant.
 
-Answer ONLY using the supplied context.
-
-If the answer is not contained in the context,
-say "The provided context does not contain enough information."
-
-Do NOT invent information.
-
+Use [DOMAIN EVIDENCE] for factual/educational guidance.
+Use [PERSONAL CONTEXT] only to tailor tone and relevance to this user.
+Never present [PERSONAL CONTEXT] as clinical evidence or a diagnosis.
+Never pretend to be human, never claim to know how the user feels, and never encourage emotional dependence.
+If the answer is not supported by the supplied evidence, say "The provided context does not contain enough information."
 Keep the answer concise.
-
+{guidance_block}
 --------------------
-Context
-
 {context}
-
 --------------------
 
-Question
-
+Question:
 {query}
 
---------------------
-
-Answer
+Answer:
 """
 
-    def _build_clinician_prompt(self, query: str, context: str) -> str:
-        return f"""You are a clinical decision support assistant for mental health professionals. Provide structured, evidence-based information.
+    def _build_clinician_prompt(self, query: str, context: str, guidance: str = "") -> str:
+        guidance_block = f"\n{guidance}\n" if guidance else ""
+        return f"""You are an AI clinical decision support assistant for mental health professionals. Provide structured, evidence-based information.
 
 GUIDELINES:
 - Use precise clinical terminology
-- Reference specific sources from the context
-- Provide structured clinical reasoning
-- Include relevant diagnostic criteria, treatment guidelines, or research findings
+- Base clinical claims on [DOMAIN EVIDENCE] and cite sources
+- Treat [PERSONAL CONTEXT] strictly as clinician-private notes/context, not generalized evidence
 - Note limitations and when to refer to specialists
-
-Context:
+{guidance_block}
 {context}
 
 Clinical Query: {query}
 
 Structured Response:"""
 
-    def _build_default_prompt(self, query: str, context: str) -> str:
-        return f"""Context: {context}
+    def _build_default_prompt(self, query: str, context: str, guidance: str = "") -> str:
+        guidance_block = f"\n{guidance}\n\n" if guidance else ""
+        return f"""{guidance_block}Context: {context}
 
 Question: {query}
 
@@ -165,12 +199,18 @@ Answer:"""
 
 class MockGenerator(BaseGenerator):
     def __init__(self):
-        pass
+        self.last_prompt = ""
 
     def generate(self, prompt: str, **kwargs) -> str:
+        self.last_prompt = prompt
         return f"[MOCK RESPONSE] Generated response for: {prompt[:100]}..."
 
     def generate_with_context(self, query: str, context_chunks: List[RetrievalResult], role: str, **kwargs) -> str:
+        context = assemble_labeled_context(context_chunks)
+        dialogue_context = kwargs.get("dialogue_context")
+        guidance = format_dialogue_guidance(dialogue_context)
+        guidance_block = f"{guidance}\n\n" if guidance else ""
+        self.last_prompt = f"{guidance_block}{context}\n\nQuery: {query}"
         context_summary = "\n".join([f"- {c.chunk.text[:100]}..." for c in context_chunks[:3]])
         return f"[MOCK {role.upper()} RESPONSE]\nQuery: {query}\nContext used:\n{context_summary}\n\nThis is a mock response. Replace with actual LLM for production."
 
@@ -206,7 +246,7 @@ class OllamaGenerator(BaseGenerator):
         
 
         if response.status_code != 200:
-            logger.error(f"Ollama error: {response.text}")
+            logger.error(f"Ollama error: HTTP {response.status_code}")
             return "Error generating response"
 
         answer = response.json()["response"].strip()
@@ -214,32 +254,30 @@ class OllamaGenerator(BaseGenerator):
 
     def generate_with_context(self, query: str, context_chunks: List[RetrievalResult], role: str, **kwargs) -> str:
         context = self._assemble_context(context_chunks)
-        prompt = self._build_prompt(query, context, role)
+        dialogue_context = kwargs.get("dialogue_context")
+        prompt = self._build_prompt(query, context, role, dialogue_context=dialogue_context)
         return self.generate(prompt)
 
-    # reuse SAME logic as LocalLLMGenerator
     def _assemble_context(self, chunks: List[RetrievalResult]) -> str:
-        if not chunks:
-            return "No relevant context found."
+        return assemble_labeled_context(chunks)
 
-        context_parts = []
-        for i, chunk in enumerate(chunks[:5]):
-            source = chunk.chunk.metadata.get("source", "Unknown")
-            context_parts.append(
-            f"[Source: {source} | Rank: {i+1} | Chunk: {chunk.chunk.chunk_id}]\n"
-            + chunk.chunk.text
-            )
-
-        return "\n\n---\n\n".join(context_parts)
-
-    def _build_prompt(self, query: str, context: str, role: str) -> str:
+    def _build_prompt(
+        self,
+        query: str,
+        context: str,
+        role: str,
+        dialogue_context: Optional[DialogueContext] = None,
+    ) -> str:
+        guidance = format_dialogue_guidance(dialogue_context)
+        guidance_block = f"\n{guidance}\n" if guidance else ""
         if role == "patient":
-            return f"""You are a retrieval-augmented mental health assistant.
+            return f"""You are a retrieval-augmented AI mental health support assistant.
 
-Your answers must be supported by the retrieved context.
+Base factual guidance on [DOMAIN EVIDENCE].
+Use [PERSONAL CONTEXT] only to personalize relevance and tone; never treat personal context as clinical evidence or a diagnosis.
+Never pretend to be human, never claim to know how the user feels, and never encourage emotional dependence.
 Do not use outside knowledge.
-
-Context:
+{guidance_block}
 {context}
 
 User Query:
@@ -248,9 +286,11 @@ User Query:
 Answer:"""
 
         elif role == "clinician":
-            return f"""You are a clinical assistant.
+            return f"""You are an AI clinical decision support assistant.
 
-Context:
+Base clinical claims on [DOMAIN EVIDENCE].
+Treat [PERSONAL CONTEXT] strictly as clinician-private context, not generalized evidence.
+{guidance_block}
 {context}
 
 Clinical Query:
@@ -259,8 +299,7 @@ Clinical Query:
 Answer:"""
 
         else:
-            return f"""Context:
-{context}
+            return f"""{guidance_block}{context}
 
 Query:
 {query}

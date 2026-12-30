@@ -1,3 +1,4 @@
+import os
 from contextlib import asynccontextmanager
 from typing import Optional
 from fastapi import FastAPI
@@ -21,6 +22,10 @@ from app.routers.journals import router as journal_router
 from app.routers.settings_routes import router as settings_router
 from app.routers.upload import router as upload_router
 from app.routers.suggestions import router as suggestions_router
+from app.routers.assignments import router as assignments_router
+from app.routers.onboarding import router as onboarding_router
+from app.routers.kb import router as kb_router
+from app.routers.memory import router as memory_router
 
 
 
@@ -77,7 +82,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.mount("/uploads", StaticFiles(directory="app/uploads"), name="uploads")
+os.makedirs("uploads", exist_ok=True)
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 @app.get("/")
 def root():
@@ -109,3 +115,7 @@ app.include_router(journal_router)
 app.include_router(settings_router)
 app.include_router(upload_router)
 app.include_router(suggestions_router)
+app.include_router(assignments_router)
+app.include_router(onboarding_router)
+app.include_router(kb_router)
+app.include_router(memory_router)

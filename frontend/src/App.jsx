@@ -21,6 +21,9 @@ import Signup from "./pages/signup";
 import PatientHistory from "./pages/PatientHistory";
 import ScrollToTop from "./components/ScrollToTop";
 import DoctorSuggestions from "./pages/DoctorSuggestions";
+import PersonalKB from "./pages/PersonalKB";
+import Memory from "./pages/Memory";
+import Onboarding from "./pages/Onboarding";
 
 function App() {
   
@@ -495,6 +498,21 @@ function App() {
                 />
 
                 {/* SETTINGS */}
+                <Route
+                  path="/kb"
+                  element={<PersonalKB darkMode={darkMode} />}
+                />
+
+                <Route
+                  path="/memory"
+                  element={<Memory darkMode={darkMode} />}
+                />
+
+                <Route
+                  path="/onboarding"
+                  element={<Onboarding darkMode={darkMode} />}
+                />
+
                 <Route
                   path="/settings"
                   element={

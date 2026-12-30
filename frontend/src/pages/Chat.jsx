@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import API from "../api/api";
-import { FaPaperclip } from "react-icons/fa";
+import { FaPaperclip, FaThumbsUp, FaThumbsDown } from "react-icons/fa";
 import { useLanguage } from "../context/LanguageContext";
 function Chat({ newChat, darkMode }) {
   const user = JSON.parse(localStorage.getItem("user"));
@@ -31,6 +31,18 @@ function Chat({ newChat, darkMode }) {
 
   const [showAttachmentMenu, setShowAttachmentMenu] = useState(false);
 
+  const [openFeedbackMsgId, setOpenFeedbackMsgId] = useState(null);
+
+  const [feedbackNotice, setFeedbackNotice] = useState({});
+
+  const feedbackReasons = [
+    { key: "too_long", label: t("chat.reasonTooLong") },
+    { key: "too_brief", label: t("chat.reasonTooBrief") },
+    { key: "too_many_questions", label: t("chat.reasonTooManyQuestions") },
+    { key: "wrong_tone", label: t("chat.reasonWrongTone") },
+    { key: "not_relevant", label: t("chat.reasonNotRelevant") },
+  ];
+
   const [streak, setStreak] = useState(0);
 
   const fileInputRef = useRef(null);
@@ -53,6 +65,17 @@ function Chat({ newChat, darkMode }) {
   const chatContainerRef = useRef(null);
 
   const isInitialLoad = useRef(true);
+
+  const typingIntervalRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (typingIntervalRef.current) {
+        clearInterval(typingIntervalRef.current);
+        typingIntervalRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!urlSessionId) {
@@ -114,6 +137,7 @@ function Chat({ newChat, darkMode }) {
           id: msg.id,
           sender: msg.sender,
           text: msg.message,
+          feedback: msg.feedback || null,
           attachments: msg.attachments || [],
       }));
       isInitialLoad.current = true;
@@ -163,6 +187,7 @@ function Chat({ newChat, darkMode }) {
     try {
       /* CREATE NEW SESSION */
       let currentSessionId = sessionId;
+      let createdNewSession = false;
 
       /* CREATE NEW SESSION */
       if (!currentSessionId) {
@@ -178,6 +203,7 @@ function Chat({ newChat, darkMode }) {
         });
 
         currentSessionId = sessionResponse.data.session_id;
+        createdNewSession = true;
 
         setSessionId(currentSessionId);
       }
@@ -203,11 +229,26 @@ function Chat({ newChat, darkMode }) {
 
       setTypingText("");
 
+      if (!botText) {
+        if (createdNewSession) {
+          navigate(`/?session=${currentSessionId}`, {
+            replace: true,
+          });
+        }
+        setIsWaitingForReply(false);
+        textareaRef.current?.focus();
+        return;
+      }
+
       let currentText = "";
 
       let index = 0;
 
-      const typingInterval = setInterval(() => {
+      if (typingIntervalRef.current) {
+        clearInterval(typingIntervalRef.current);
+      }
+
+      typingIntervalRef.current = setInterval(() => {
 
         currentText += botText.slice(index, index + 3);
 
@@ -228,7 +269,8 @@ function Chat({ newChat, darkMode }) {
 
         if (index >= botText.length) {
 
-          clearInterval(typingInterval);
+          clearInterval(typingIntervalRef.current);
+          typingIntervalRef.current = null;
 
           setTypingText("");
 
@@ -242,7 +284,7 @@ function Chat({ newChat, darkMode }) {
             },
           ]);
 
-          if (!sessionId) {
+          if (createdNewSession) {
             navigate(`/?session=${currentSessionId}`, {
               replace: true,
             });
@@ -257,6 +299,13 @@ function Chat({ newChat, darkMode }) {
       }, 20);
     } catch (error) {
       console.log(error);
+      if (typingIntervalRef.current) {
+        clearInterval(typingIntervalRef.current);
+        typingIntervalRef.current = null;
+      }
+      setTypingText("");
+      setIsWaitingForReply(false);
+      textareaRef.current?.focus();
     }
   };
 
@@ -296,6 +345,36 @@ function Chat({ newChat, darkMode }) {
       await API.delete(`/attachment/${id}`);
 
       setAttachments((prev) => prev.filter((file) => file.id !== id));
+    } catch (error) {
+      console.log(error);
+    }
+  };
+
+  const submitFeedback = async (msgId, rating, reason = null) => {
+    if (!msgId) return;
+    try {
+      const payload = reason ? { rating, reason } : { rating };
+      const resp = await API.post(`/message/${msgId}/feedback`, payload);
+      const saved = { rating: resp.data.rating, reason: resp.data.reason || null };
+
+      setMessages((prev) =>
+        prev.map((m) => (m.id === msgId ? { ...m, feedback: saved } : m))
+      );
+
+      if (rating === "down" && !reason) {
+        setOpenFeedbackMsgId(msgId);
+      } else {
+        setOpenFeedbackMsgId(null);
+      }
+
+      setFeedbackNotice((prev) => ({ ...prev, [msgId]: t("chat.feedbackSaved") }));
+      setTimeout(() => {
+        setFeedbackNotice((prev) => {
+          const next = { ...prev };
+          delete next[msgId];
+          return next;
+        });
+      }, 2500);
     } catch (error) {
       console.log(error);
     }
@@ -423,57 +502,131 @@ function Chat({ newChat, darkMode }) {
             {messages.map((msg) => (
               <div
                 key={msg.id}
-                className={`
-                max-w-[70%]
-                px-6
-                py-4
-                rounded-3xl
-                text-[18px]
-                leading-relaxed
-                whitespace-pre-wrap
-                break-words
-                shadow-sm
-                transition-all
-                duration-300
-                ${
-                  msg.sender === "user"
-                    ? `
-                      self-end
-                      bg-gradient-to-r
-                     from-[#2D6658]
-                     to-[#3A7A68]
-                      text-white
-                      shadow-lg
-                    `
-                    : `
-                      ${
-                        darkMode
-                          ? "bg-[#1e293b] text-gray-100 shadow-md"
-                          : "bg-[#e9e9ee] text-black"
-                      }
-                    `
-                }
-              `}
+                className={`flex flex-col ${
+                  msg.sender === "user" ? "items-end" : "items-start"
+                }`}
               >
-                {msg.text}
+                <div
+                  className={`
+                  max-w-[70%]
+                  px-6
+                  py-4
+                  rounded-3xl
+                  text-[18px]
+                  leading-relaxed
+                  whitespace-pre-wrap
+                  break-words
+                  shadow-sm
+                  transition-all
+                  duration-300
+                  ${
+                    msg.sender === "user"
+                      ? `
+                        bg-gradient-to-r
+                       from-[#2D6658]
+                       to-[#3A7A68]
+                        text-white
+                        shadow-lg
+                      `
+                      : `
+                        ${
+                          darkMode
+                            ? "bg-[#1e293b] text-gray-100 shadow-md"
+                            : "bg-[#e9e9ee] text-black"
+                        }
+                      `
+                  }
+                `}
+                >
+                  {msg.text}
 
-                {msg.attachments?.map((file) => (
-                  <a
-                    key={file.id}
-                    href={`http://localhost:8000/${file.file_path}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="
-                    block
-                    mt-2
-                    text-sm
-                    underline
-                    hover:opacity-80
-                  "
-                  >
-                    📎 {file.filename}
-                  </a>
-                ))}
+                  {msg.attachments?.map((file) => (
+                    <a
+                      key={file.id}
+                      href={`http://localhost:8000/${file.file_path}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="
+                      block
+                      mt-2
+                      text-sm
+                      underline
+                      hover:opacity-80
+                    "
+                    >
+                      📎 {file.filename}
+                    </a>
+                  ))}
+                </div>
+
+                {msg.sender === "bot" && msg.id && (
+                  <div className="mt-1.5 ml-2 flex flex-col gap-1.5">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label={t("chat.helpful")}
+                        title={t("chat.helpful")}
+                        onClick={() => submitFeedback(msg.id, "up")}
+                        className={`p-1.5 rounded-lg text-xs transition ${
+                          msg.feedback?.rating === "up"
+                            ? "bg-[#DCEFE9] text-[#1E4A3F]"
+                            : darkMode
+                              ? "text-gray-400 hover:text-gray-200 hover:bg-[#1e293b]"
+                              : "text-gray-500 hover:text-gray-800 hover:bg-gray-200/70"
+                        }`}
+                      >
+                        <FaThumbsUp />
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-label={t("chat.notHelpful")}
+                        title={t("chat.notHelpful")}
+                        onClick={() => submitFeedback(msg.id, "down")}
+                        className={`p-1.5 rounded-lg text-xs transition ${
+                          msg.feedback?.rating === "down"
+                            ? "bg-red-100 text-red-700"
+                            : darkMode
+                              ? "text-gray-400 hover:text-gray-200 hover:bg-[#1e293b]"
+                              : "text-gray-500 hover:text-gray-800 hover:bg-gray-200/70"
+                        }`}
+                      >
+                        <FaThumbsDown />
+                      </button>
+
+                      {feedbackNotice[msg.id] && (
+                        <span
+                          className={`text-xs ${
+                            darkMode ? "text-gray-400" : "text-gray-500"
+                          }`}
+                        >
+                          {feedbackNotice[msg.id]}
+                        </span>
+                      )}
+                    </div>
+
+                    {openFeedbackMsgId === msg.id && (
+                      <div className="flex flex-wrap items-center gap-1.5 max-w-[70%]">
+                        {feedbackReasons.map((r) => (
+                          <button
+                            key={r.key}
+                            type="button"
+                            onClick={() => submitFeedback(msg.id, "down", r.key)}
+                            className={`px-2.5 py-1 rounded-full text-xs border transition ${
+                              msg.feedback?.reason === r.key
+                                ? "bg-[#2D6658] text-white border-[#2D6658]"
+                                : darkMode
+                                  ? "border-gray-600 text-gray-300 hover:bg-[#1e293b]"
+                                  : "border-gray-300 text-gray-600 bg-white hover:bg-[#DCEFE9]"
+                            }`}
+                          >
+                            {r.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             ))}
 

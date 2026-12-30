@@ -14,6 +14,7 @@ class GraphRetriever:
         self,
         query,
         graphs,
+        request_user_id=None,
     ):
 
         entities = self.entity_extractor.extract(query)
@@ -26,6 +27,7 @@ class GraphRetriever:
         expanded = self.expander.expand(
             graphs,
             entity_names,
+            request_user_id=request_user_id,
         )
 
         return expanded

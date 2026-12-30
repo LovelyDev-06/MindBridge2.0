@@ -8,9 +8,11 @@ class GraphExpander:
         graphs,
         entities,
         top_k=10,
+        request_user_id=None,
     ):
 
         scores = defaultdict(float)
+        req_uid = str(request_user_id) if request_user_id is not None else None
 
         #
         # Original entities always stay.
@@ -25,6 +27,15 @@ class GraphExpander:
                 if not graph.has_node(entity):
                     continue
 
+                seed_node = graph.get_node(entity)
+                if (
+                    req_uid is not None
+                    and seed_node is not None
+                    and seed_node.get("user_id") is not None
+                    and str(seed_node.get("user_id")) != req_uid
+                ):
+                    continue
+
                 #
                 # Look at every outgoing edge.
                 #
@@ -33,6 +44,13 @@ class GraphExpander:
                     node = graph.get_node(neighbor)
 
                     if node is None:
+                        continue
+
+                    if (
+                        req_uid is not None
+                        and node.get("user_id") is not None
+                        and str(node.get("user_id")) != req_uid
+                    ):
                         continue
 
                     score = 0

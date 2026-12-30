@@ -42,7 +42,13 @@ function Settings({ darkMode, setDarkMode }) {
   /* CLEAR DATA */
   const clearAllData = async () => {
     try {
-      await API.delete(`/clear-data/${user.id}`);
+      const resp = await API.delete(`/clear-data/${user.id}`);
+      if (resp.data?.status === "partial_failure") {
+        showMessage(
+          resp.data.message || "Deletion partially failed. Please retry."
+        );
+        return;
+      }
 
       showMessage(t("settings.dataCleared"));
     } catch (error) {
@@ -54,7 +60,13 @@ function Settings({ darkMode, setDarkMode }) {
   /*CLEAR CHAT HISTORY*/
   const clearChatHistory = async () => {
     try {
-      await API.delete(`/clear-chat-history/${user.id}`);
+      const resp = await API.delete(`/clear-chat-history/${user.id}`);
+      if (resp.data?.status === "partial_failure") {
+        showMessage(
+          resp.data.message || "Chat deletion partially failed. Please retry."
+        );
+        return;
+      }
 
       showMessage(t("settings.chatCleared"));
     } catch (error) {
@@ -66,6 +78,7 @@ function Settings({ darkMode, setDarkMode }) {
   /* LOGOUT */
   const logoutUser = () => {
     localStorage.removeItem("user");
+    localStorage.removeItem("token");
 
     window.location.href = "/login"; //CHANGE THE PAGE-REDIRECTING TO LOGIN
   };

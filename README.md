@@ -278,7 +278,7 @@ DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/mindbridge
 Run the backend:
 
 ```bash
-uvicorn app.main:app --reload
+uvicorn src.api.main:app --reload
 ```
 
 Backend:

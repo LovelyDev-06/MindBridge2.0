@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from ..database_session import get_db
 from ..models import Mood, Journal, ChatSession, User
+from ..security import get_current_user, require_owner_or_assigned_clinician
 
 router = APIRouter()
 
@@ -10,8 +11,11 @@ router = APIRouter()
 @router.get("/history/{user_id}")
 def get_history(
     user_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
+    require_owner_or_assigned_clinician(db, current_user, user_id)
+
     user = db.query(User).filter(
         User.id == user_id
     ).first()

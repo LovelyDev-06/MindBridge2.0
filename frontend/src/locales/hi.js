@@ -11,7 +11,10 @@ export default {
   settings: "सेटिंग्स",
   patients: "रोगी",
   latest: "नवीनतम सुझाव",
-  doctorSuggestions: "डॉक्टर सुझाव"
+  doctorSuggestions: "डॉक्टर सुझाव",
+  personalKB: "मेरे नोट्स",
+  memory: "मेरी यादें",
+  onboarding: "मेरी प्रोफ़ाइल"
 },
 
 helpline: {
@@ -144,7 +147,15 @@ doctorWelcomeSubtitle: "मैं आज आपकी कैसे सहाय�
 doctorWelcomeTitle: "स्वागत है,",
 suggestion1: "मैं चिंतित महसूस कर रहा/रही हूँ",
 suggestion2: "मेरी भावनाओं को समझने में मदद करें",
-suggestion3: "मुझे एक श्वास अभ्यास के माध्यम से मार्गदर्शन करें"
+suggestion3: "मुझे एक श्वास अभ्यास के माध्यम से मार्गदर्शन करें",
+helpful: "उपयोगी",
+notHelpful: "उपयोगी नहीं",
+feedbackSaved: "फ़ीडबैक के लिए धन्यवाद",
+reasonTooLong: "बहुत लंबा",
+reasonTooBrief: "बहुत छोटा",
+reasonTooManyQuestions: "बहुत ज़्यादा सवाल",
+reasonWrongTone: "लहज़ा सही नहीं",
+reasonNotRelevant: "प्रासंगिक नहीं"
 
 },
 checkin: {

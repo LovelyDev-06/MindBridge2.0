@@ -1,4 +1,5 @@
 import { NavLink, useNavigate } from "react-router-dom";
+import BrandLogo from "./BrandLogo";
 import { useLanguage } from "../context/LanguageContext";
 import API from "../api/api";
 import { useState, useEffect } from "react";
@@ -13,6 +14,9 @@ import {
   FaPhone,
   FaPlus,
   FaUserMd,
+  FaFolderOpen,
+  FaBrain,
+  FaUserCheck,
 } from "react-icons/fa";
 function Sidebar({ startNewChat, darkMode, setSidebarOpen }) {
   const { t } = useLanguage();
@@ -82,13 +86,9 @@ function Sidebar({ startNewChat, darkMode, setSidebarOpen }) {
       `}
     >
       {/* LOGO */}
-      <h1
-        className={`text-3xl font-bold mb-6 transition-colors duration-300 ${
-          darkMode ? "text-[#8FD3B8]" : "text-[#2D6658]"
-        }`}
-      >
-        MindBridge
-      </h1>
+      <div className="mb-6">
+        <BrandLogo darkMode={darkMode} size="md" />
+      </div>
 
       {/* NEW CHAT */}
       <button
@@ -201,6 +201,21 @@ function Sidebar({ startNewChat, darkMode, setSidebarOpen }) {
             </NavLink>
           </>
         )}
+
+        <NavLink to="/kb" className={navStyle} onClick={handleNavClick}>
+          <FaFolderOpen />
+          <span>{t("sidebar.personalKB")}</span>
+        </NavLink>
+
+        <NavLink to="/memory" className={navStyle} onClick={handleNavClick}>
+          <FaBrain />
+          <span>{t("sidebar.memory")}</span>
+        </NavLink>
+
+        <NavLink to="/onboarding" className={navStyle} onClick={handleNavClick}>
+          <FaUserCheck />
+          <span>{t("sidebar.onboarding")}</span>
+        </NavLink>
 
         <NavLink to="/settings" className={navStyle} onClick={handleNavClick}>
           <FaCog />

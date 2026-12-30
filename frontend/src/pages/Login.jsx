@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 import { Link } from "react-router-dom";
 import API from "../api/api";
 import { useLanguage } from "../context/LanguageContext";
+import BrandLogo from "../components/BrandLogo";
 function Login({ darkMode }) {
   const { language, changeLanguage, t } = useLanguage();
   const emailRef = useRef(null);
@@ -49,6 +50,9 @@ function Login({ darkMode }) {
         return;
       }
 
+      if (response.data.access_token) {
+        localStorage.setItem("token", response.data.access_token);
+      }
       localStorage.setItem("user", JSON.stringify(response.data.user));
 
       showMessage(t("login.loginSuccess"));
@@ -112,22 +116,9 @@ function Login({ darkMode }) {
           ${darkMode ? "bg-[#1f2937] text-white" : "bg-white text-black"}
         `}
       >
-        <h1
-          className={`
-            text-center
-            text-5xl
-            font-extrabold
-            mb-6
-            tracking-tight
-            ${
-              darkMode
-                ? "text-[#7FD3BE]"
-                : "text-[#2D6658]"
-            }
-          `}
-        >
-          MindBridge
-        </h1>
+        <div className="text-center mb-6">
+          <BrandLogo darkMode={darkMode} size="lg" />
+        </div>
         <div className="mb-5 relative">
           <button
             type="button"

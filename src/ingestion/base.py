@@ -109,5 +109,32 @@ class TextFileParser(BaseParser):
                 ]
             return []
         except Exception as e:
-            logger.error(f"Text file parsing failed for {file_path}: {e}")
+            logger.error(f"Text file parsing failed ({type(e).__name__})")
+            raise
+
+
+class DocxFileParser(BaseParser):
+    def parse(self, file_path: Path) -> List[Document]:
+        logger.info("Parsing DOCX file")
+        try:
+            from docx import Document as DocxDocument
+
+            docx_doc = DocxDocument(str(file_path))
+            paragraphs = [p.text.strip() for p in docx_doc.paragraphs if p.text.strip()]
+            content = "\n".join(paragraphs)
+            if content:
+                return [
+                    Document(
+                        content=content,
+                        metadata={
+                            "source": str(file_path),
+                            "parser": "docx",
+                        },
+                        source_path=str(file_path),
+                        doc_id=file_path.stem,
+                    )
+                ]
+            return []
+        except Exception as e:
+            logger.error(f"DOCX parsing failed ({type(e).__name__})")
             raise

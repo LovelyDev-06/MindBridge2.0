@@ -382,15 +382,13 @@ def main():
     )
 
     save_predictions(
-
-        results
-
+        results,
+        experiment,
     )
 
     save_summary(
-
-        results
-
+        results,
+        experiment,
     )
 
 

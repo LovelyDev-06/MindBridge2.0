@@ -11,7 +11,10 @@ export default {
   settings: "Settings",
   patients: "Patients",
   latest: "Latest Suggestion",
-  doctorSuggestions: "Doctor Suggestions"
+  doctorSuggestions: "Doctor Suggestions",
+  personalKB: "My Notes",
+  memory: "My Memory",
+  onboarding: "My Profile"
 },
 
 helpline: {
@@ -136,7 +139,15 @@ doctorWelcomeTitle: "Welcome, ",
 doctorWelcomeSubtitle: "How may I assist you today?  ",
 suggestion1: "I'm feeling anxious",
 suggestion2: "Help me understand my emotions",
-suggestion3: "Guide me through a breathing exercise"
+suggestion3: "Guide me through a breathing exercise",
+helpful: "Helpful",
+notHelpful: "Not helpful",
+feedbackSaved: "Thanks for the feedback",
+reasonTooLong: "Too long",
+reasonTooBrief: "Too short",
+reasonTooManyQuestions: "Too many questions",
+reasonWrongTone: "Wrong tone",
+reasonNotRelevant: "Not relevant"
 
 },
 checkin: {
